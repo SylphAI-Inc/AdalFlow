@@ -200,10 +200,20 @@ class BatchEmbedder(DataComponent):
         batch_size (int, optional): The batch size to use for batching. Defaults to 100.
     """
 
-    def __init__(self, embedder: Embedder, batch_size: int = 100) -> None:
+    def __init__(
+        self,
+        embedder: Embedder,
+        batch_size: int = 100,
+        on_batch_error: str = "skip",
+    ) -> None:
         super().__init__(batch_size=batch_size)
+        if on_batch_error not in ("raise", "skip"):
+            raise ValueError(
+                f"on_batch_error must be 'raise' or 'skip', got {on_batch_error!r}"
+            )
         self.embedder = embedder
         self.batch_size = batch_size
+        self.on_batch_error = on_batch_error
 
     def call(
         self, input: BatchEmbedderInputType, model_kwargs: Optional[Dict] = {}
@@ -231,5 +241,25 @@ class BatchEmbedder(DataComponent):
             batch_output = self.embedder.call(
                 input=batch_input, model_kwargs=model_kwargs
             )
+            if batch_output.error:
+                if self.on_batch_error == "raise":
+                    raise RuntimeError(
+                        f"Embedding failed for batch [{i}:{i + len(batch_input)}]: "
+                        f"{batch_output.error}"
+                    ) from None
+                log.warning(
+                    "Embedding failed for batch [%s:%s], returning it without "
+                    "vectors (on_batch_error='skip'): %s",
+                    i,
+                    i + len(batch_input),
+                    batch_output.error,
+                )
+                embeddings.append(batch_output)
+                continue
+            if batch_output.length != len(batch_input):
+                raise RuntimeError(
+                    f"Embedder returned {batch_output.length} embeddings for "
+                    f"{len(batch_input)} inputs in batch [{i}:{i + len(batch_input)}]"
+                )
             embeddings.append(batch_output)
         return embeddings

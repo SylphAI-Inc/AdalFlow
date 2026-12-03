@@ -77,11 +77,19 @@ class ToEmbeddings(DataComponent):
     It operates on a copy of the input data, and does not modify the input data.
     """
 
-    def __init__(self, embedder: Embedder, batch_size: int = 50) -> None:
+    def __init__(
+        self,
+        embedder: Embedder,
+        batch_size: int = 50,
+        on_batch_error: str = "skip",
+    ) -> None:
         super().__init__(batch_size=batch_size)
         self.embedder = embedder
         self.batch_size = batch_size
-        self.batch_embedder = BatchEmbedder(embedder=embedder, batch_size=batch_size)
+        self.on_batch_error = on_batch_error
+        self.batch_embedder = BatchEmbedder(
+            embedder=embedder, batch_size=batch_size, on_batch_error=on_batch_error
+        )
 
     def __call__(self, input: ToEmbeddingsInputType) -> ToEmbeddingsOutputType:
         output = deepcopy(input)
