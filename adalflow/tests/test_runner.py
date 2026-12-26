@@ -1082,6 +1082,82 @@ class TestRunnerBugFixes(unittest.TestCase):
             runner._process_data('"just a string"')
         self.assertIn("Expected dict after JSON parsing", str(cm.exception))
 
+    def test_tool_error_is_recorded_as_observation(self):
+        """A tool exception must reach step_history instead of observation=None (#531)."""
+        from adalflow.core.types import FunctionOutput
+
+        class FailingToolManager:
+            def execute_func(self, func):
+                return FunctionOutput(
+                    name=func.name,
+                    input=func,
+                    output=None,
+                    error="Cannot divide by zero",
+                )
+
+            async def execute_func_async(self, func):
+                return self.execute_func(func)
+
+        def make_runner():
+            return Runner(
+                agent=DummyAgent(
+                    planner=FakePlanner(
+                        [
+                            GeneratorOutput(data=DummyFunction(name="divide")),
+                            GeneratorOutput(
+                                data=DummyFunction(
+                                    name="answer_output",
+                                    _is_answer_final=True,
+                                    _answer="done",
+                                )
+                            ),
+                        ]
+                    ),
+                    tool_manager=FailingToolManager(),
+                    answer_data_type=None,
+                )
+            )
+
+        result = make_runner().call(prompt_kwargs={})
+        self.assertEqual(result.answer, "done")
+        self.assertEqual(
+            result.step_history[0].observation, "Error: Cannot divide by zero"
+        )
+
+        async def async_test():
+            result = await make_runner().acall(prompt_kwargs={})
+            self.assertEqual(result.answer, "done")
+            self.assertEqual(
+                result.step_history[0].observation, "Error: Cannot divide by zero"
+            )
+
+        asyncio.run(async_test())
+
+    def test_acall_final_answer_clears_recoverable_error(self):
+        """acall must not report an earlier recoverable error with a final answer (#531)."""
+        runner = Runner(
+            agent=DummyAgent(
+                planner=FakePlanner(
+                    [
+                        GeneratorOutput(data=None, error="503 overloaded"),
+                        GeneratorOutput(
+                            data=DummyFunction(
+                                name="answer_output",
+                                _is_answer_final=True,
+                                _answer="THE ANSWER",
+                            )
+                        ),
+                    ]
+                ),
+                answer_data_type=None,
+            )
+        )
+
+        result = asyncio.run(runner.acall(prompt_kwargs={}))
+
+        self.assertEqual(result.answer, "THE ANSWER")
+        self.assertIsNone(result.error)
+
 
 if __name__ == "__main__":
     unittest.main()
