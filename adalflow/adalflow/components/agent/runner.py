@@ -869,7 +869,8 @@ class Runner(Component):
         # check error
         if result.error is not None:
             log.warning(f"Error in tool execution: {result.error}")
-        # TODO: specify how to handle this error
+            if result.output is None:
+                result.output = f"Error: {result.error}"
 
         return result
 
@@ -1038,7 +1039,6 @@ class Runner(Component):
                         last_output = RunnerResult(
                             answer=answer,
                             step_history=self.step_history.copy(),
-                            error=current_error,
                             # ctx=self.ctx,
                         )
 
@@ -1713,6 +1713,8 @@ class Runner(Component):
 
         if not isinstance(result, FunctionOutput):
             raise ValueError("Result is not a FunctionOutput")
+        if result.error is not None and result.output is None:
+            result.output = f"Error: {result.error}"
         return result
 
     async def stream_tool_execution(
