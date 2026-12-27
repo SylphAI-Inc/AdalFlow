@@ -3,6 +3,8 @@ from unittest.mock import patch, AsyncMock, Mock, MagicMock
 import os
 import base64
 
+import httpx
+from openai import BadRequestError, UnprocessableEntityError
 from openai.types import Image
 from openai.types.responses import (
     Response,
@@ -729,6 +731,53 @@ class TestOpenAIClient(unittest.IsolatedAsyncioTestCase):
         
         # Assertions
         self.assertEqual("".join(text_chunks), "The answer is 42.")
+
+    def test_call_does_not_retry_deterministic_client_errors(self):
+        """400/422 reject the request itself; resending it unchanged cannot succeed."""
+        for error_cls, status in (
+            (BadRequestError, 400),
+            (UnprocessableEntityError, 422),
+        ):
+            with self.subTest(status=status):
+                request = httpx.Request("POST", "https://api.openai.com/v1/embeddings")
+                error = error_cls(
+                    "invalid input",
+                    response=httpx.Response(status, request=request),
+                    body=None,
+                )
+                self.client.sync_client = MagicMock()
+                self.client.sync_client.embeddings.create.side_effect = error
+                with self.assertRaises(error_cls):
+                    self.client.call(
+                        {"model": "mock", "input": ["test"]}, ModelType.EMBEDDER
+                    )
+                self.assertEqual(
+                    self.client.sync_client.embeddings.create.call_count, 1
+                )
+
+    async def test_acall_does_not_retry_deterministic_client_errors(self):
+        for error_cls, status in (
+            (BadRequestError, 400),
+            (UnprocessableEntityError, 422),
+        ):
+            with self.subTest(status=status):
+                request = httpx.Request("POST", "https://api.openai.com/v1/embeddings")
+                error = error_cls(
+                    "invalid input",
+                    response=httpx.Response(status, request=request),
+                    body=None,
+                )
+                self.client.async_client = MagicMock()
+                self.client.async_client.embeddings.create = AsyncMock(
+                    side_effect=error
+                )
+                with self.assertRaises(error_cls):
+                    await self.client.acall(
+                        {"model": "mock", "input": ["test"]}, ModelType.EMBEDDER
+                    )
+                self.assertEqual(
+                    self.client.async_client.embeddings.create.call_count, 1
+                )
 
     def test_multiple_images_input(self):
         """Test multimodal input with multiple images."""
