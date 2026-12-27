@@ -36,8 +36,6 @@ from openai import (
     APITimeoutError,
     InternalServerError,
     RateLimitError,
-    UnprocessableEntityError,
-    BadRequestError,
 )
 from openai.types import (
     Completion,
@@ -1000,8 +998,6 @@ class OpenAIClient(ModelClient):
             APITimeoutError,
             InternalServerError,
             RateLimitError,
-            UnprocessableEntityError,
-            BadRequestError,
         ),
         max_time=5,
     )
@@ -1052,8 +1048,6 @@ class OpenAIClient(ModelClient):
             APITimeoutError,
             InternalServerError,
             RateLimitError,
-            UnprocessableEntityError,
-            BadRequestError,
         ),
         max_time=5,
     )
